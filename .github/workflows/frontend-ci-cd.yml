@@ -1,0 +1,53 @@
+﻿name: Front End CI/CD
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "site/**"
+      - ".github/workflows/frontend-ci-cd.yml"
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+
+env:
+  AZURE_STORAGE_ACCOUNT: alexresume2026site
+  AZURE_RESOURCE_GROUP: rg-resume-site
+  AZURE_FRONTDOOR_PROFILE: resume-fd-profile
+  AZURE_FRONTDOOR_ENDPOINT: resume-fd-endpoint
+
+jobs:
+  deploy-frontend:
+    name: Upload Website and Purge Front Door
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Log in to Azure with OIDC
+        uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Upload static website files
+        run: |
+          az storage blob upload-batch \
+            --account-name "${{ env.AZURE_STORAGE_ACCOUNT }}" \
+            --auth-mode login \
+            --destination '$web' \
+            --source site \
+            --overwrite true
+
+      - name: Purge Azure Front Door cache
+        run: |
+          az afd endpoint purge \
+            --resource-group "${{ env.AZURE_RESOURCE_GROUP }}" \
+            --profile-name "${{ env.AZURE_FRONTDOOR_PROFILE }}" \
+            --endpoint-name "${{ env.AZURE_FRONTDOOR_ENDPOINT }}" \
+            --content-paths '/*'
